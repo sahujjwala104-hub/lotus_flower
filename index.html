@@ -2,22 +2,26 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Golden lotuses</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#f6dfa1;display:grid;place-items:center;min-height:100dvh;font:15px Georgia,serif}main{text-align:center}canvas{display:block;width:min(100vw,60dvh);height:auto}button{background:transparent;border:1px solid #80672c;color:inherit;padding:10px 22px;border-radius:24px;margin:12px;cursor:pointer}button:focus-visible{outline:2px solid #f6dfa1}#status{margin:8px;font-size:13px}#status:empty{display:none}</style></head><body><main><canvas id="c" width="900" height="1350" aria-label="Golden lotus bouquet forming in golden threads and gently swaying"></canvas><p id="status" role="status">Preparing flowers…</p><button id="again" disabled>Watch again</button></main><script>
 const c=document.querySelector('#c'),g=c.getContext('2d'),button=document.querySelector('#again'),status=document.querySelector('#status');
-const W=c.width,H=c.height,BUILD=4800,SETTLE=650;
-const layer=document.createElement('canvas');layer.width=W;layer.height=H;const l=layer.getContext('2d');
-const source=document.createElement('canvas');source.width=W;source.height=H;const s=source.getContext('2d',{willReadFrequently:true});
-const im=new Image();let frame=0,started=0,j=0,strands=[];const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const clamp=x=>Math.max(0,Math.min(1,x));const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
-function prepare(){s.drawImage(im,0,0,W,H);const p=s.getImageData(0,0,W,H).data;let seed=42;const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-for(let i=0;i<360000;i++){let x=r()*W|0,y=r()*H|0,k=(y*W+x)*4;if(Math.max(p[k],p[k+1],p[k+2])<24)continue;let a=r()*Math.PI*2,len=2+r()*9;strands.push({x,y,dx:Math.cos(a)*len,dy:Math.sin(a)*len,col:`rgb(${Math.min(255,p[k]*1.25|0)},${Math.min(255,p[k+1]*1.25|0)},${Math.min(255,p[k+2]*1.2|0)})`,order:(H-y)/H*.48+r()*.52});}strands.sort((a,b)=>a.order-b.order);button.disabled=false;status.textContent='';start();}
-function start(){cancelAnimationFrame(frame);j=0;started=performance.now();l.clearRect(0,0,W,H);frame=requestAnimationFrame(draw)}
-function draw(now){const elapsed=now-started,f=clamp(elapsed/BUILD),n=Math.floor(f*strands.length);l.globalAlpha=.85;l.lineWidth=1.05;for(;j<n;j++){const q=strands[j];l.strokeStyle=q.col;l.beginPath();l.moveTo(q.x,q.y);l.lineTo(q.x+q.dx,q.y+q.dy);l.stroke();}l.globalAlpha=1;
-// Blend in the original detailed image as construction progresses, preserving its exact colours at completion.
-const finish=smooth((elapsed-BUILD)/SETTLE),detail=.52*smooth((f-.12)/.88);g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
-// Smooth horizontal mesh deformation: anchored at the bottom, with gentle differential motion above.
-const t=now/1000;const band=5;for(let y=0;y<H;y+=band){const h=Math.min(band,H-y),v=1-(y+h/2)/H;const dx=reduced?0:v*(9*Math.sin(t*1.25+v*2.8)+4*Math.sin(t*.77-v*5));
-if(finish<1){g.globalAlpha=1-finish;g.drawImage(layer,0,y,W,h,dx,y,W,h);}
-// Reveal the image from the stems upward, with a soft advancing boundary.
-const front=smooth((f-(1-(y+h/2)/H)*.68)/.32);g.globalAlpha=finish+(1-finish)*detail*front;if(g.globalAlpha>0)g.drawImage(source,0,y,W,h,dx,y,W,h);
-}g.globalAlpha=1;if(!reduced||finish<1)frame=requestAnimationFrame(draw);}
+const W=c.width,H=c.height, im=new Image(), reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas=()=>{const a=document.createElement('canvas');a.width=W;a.height=H;return a};
+const source=canvas(),s=source.getContext('2d',{willReadFrequently:true}), composite=canvas(),ctx=composite.getContext('2d');
+const groups=Array.from({length:3},()=>({image:canvas(),outline:canvas(),ink:canvas(),lines:[],j:0}));
+const clamp=x=>Math.max(0,Math.min(1,x)), smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+let frame=0,started=0;const seedRandom=()=>{let seed=42;return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)};
+function prepare(){s.drawImage(im,0,0,W,H);const p=s.getImageData(0,0,W,H),d=p.data, kinds=new Uint8Array(W*H), lum=new Float32Array(W*H);const r=seedRandom();
+// Separate the original image into stems, golden blooms and green foliage.
+// Coordinates are in the original 900 x 1350 artwork.
+const stems=[[370,360,410,630],[680,600,590,850],[390,980,410,1280],[470,450,430,630],[730,780,590,860],[490,1100,420,1280]];
+function nearStem(x,y){return stems.some(([a,b,c,d])=>{let t=clamp((y-b)/(d-b));return y>=b-10&&y<=d+10&&Math.abs(x-(a+(c-a)*t))<25})}
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){let i=y*W+x,k=i*4,R=d[k],G=d[k+1],B=d[k+2];lum[i]=Math.max(R,G,B);kinds[i]=(R>G*1.09&&R>B*1.28)?1:nearStem(x,y)?0:2;}
+for(let z=0;z<3;z++){let a=groups[z],ic=a.image.getContext('2d'),oc=a.outline.getContext('2d'),pixels=ic.createImageData(W,H),edges=oc.createImageData(W,H);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){let i=y*W+x,k=i*4;if(kinds[i]!==z||lum[i]<4)continue;for(let j=0;j<3;j++)pixels.data[k+j]=d[k+j];pixels.data[k+3]=255;let edge=Math.max(Math.abs(lum[i+1]-lum[i-1]),Math.abs(lum[i+W]-lum[i-W]));let alpha=clamp((edge-10)/85)*.85;if(z===0)alpha=.85;edges.data[k]=Math.min(255,d[k]*1.5+12);edges.data[k+1]=Math.min(255,d[k+1]*1.5+12);edges.data[k+2]=Math.min(255,d[k+2]*1.4+8);edges.data[k+3]=alpha*255;}ic.putImageData(pixels,0,0);oc.putImageData(edges,0,0);}
+for(let i=0;i<420000;i++){let x=r()*W|0,y=r()*H|0,k=(y*W+x)*4;if(lum[y*W+x]<25)continue;let z=kinds[y*W+x],a=r()*Math.PI*2,len=2+r()*7;groups[z].lines.push({x,y,dx:Math.cos(a)*len,dy:Math.sin(a)*len,col:`rgb(${Math.min(255,d[k]*1.35|0)},${Math.min(255,d[k+1]*1.35|0)},${Math.min(255,d[k+2]*1.3|0)})`,order:(1-y/H)*.65+r()*.35});}for(const a of groups)a.lines.sort((a,b)=>a.order-b.order);button.disabled=false;status.textContent='';start();}
+function start(){cancelAnimationFrame(frame);for(const a of groups){a.j=0;a.ink.getContext('2d').clearRect(0,0,W,H)}started=performance.now();frame=requestAnimationFrame(draw)}
+function reveal(img,p,alpha=1){if(p<=0||alpha<=0)return;ctx.globalAlpha=alpha;const y=Math.floor(H*(1-p));ctx.drawImage(img,0,y,W,H-y,0,y,W,H-y);ctx.globalAlpha=1;}
+function fillGroup(a,p){let n=Math.floor(p*a.lines.length),l=a.ink.getContext('2d');l.globalAlpha=.85;l.lineWidth=1.1;for(;a.j<n;a.j++){let q=a.lines[a.j];l.strokeStyle=q.col;l.beginPath();l.moveTo(q.x,q.y);l.lineTo(q.x+q.dx,q.y+q.dy);l.stroke()}l.globalAlpha=1;reveal(a.ink,1,1-smooth((p-.65)/.35));reveal(a.image,1,smooth(p));}
+function draw(now){let t=(now-started)/1000;ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='screen';
+let stem=smooth(t/1),flower=smooth((t-1)/1),leaf=smooth((t-2)/1),fp=clamp((t-3)/2),lp=clamp((t-5)/.8);
+reveal(groups[0].image,stem);reveal(groups[1].outline,flower,1-smooth(fp));reveal(groups[2].outline,leaf,1-smooth(lp));fillGroup(groups[1],fp);fillGroup(groups[2],lp);ctx.globalCompositeOperation='source-over';let finish=smooth((t-5.8)/.2);if(finish>0){ctx.globalAlpha=finish;ctx.drawImage(source,0,0);ctx.globalAlpha=1;}
+g.fillStyle='#000';g.fillRect(0,0,W,H);for(let y=0;y<H;y+=5){let h=Math.min(5,H-y),v=1-(y+h/2)/H,dx=reduced?0:v*(9*Math.sin(now/800+v*2.8)+4*Math.sin(now/1300-v*5));g.drawImage(composite,0,y,W,h,dx,y,W,h)}if(!reduced||t<6)frame=requestAnimationFrame(draw);}
 button.addEventListener('click',start);im.onload=prepare;im.onerror=()=>{status.textContent='Could not load bouquet.webp. Keep it next to index.html.'};im.src='bouquet.webp';
 </script></body></html>
